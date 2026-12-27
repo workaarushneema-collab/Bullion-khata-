@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidMetal(val) {
+      return val is string && val in ['GOLD', 'SILVER'];
+    }
+
+    function isValidUnit(val) {
+      return val is string && val in ['GRAMS', 'KG', 'LOT'];
+    }
+
+    function isValidLanguage(val) {
+      return val is string && val in ['BILINGUAL', 'ENGLISH', 'HINDI'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidVaultSettings(data) {
+      return data.goldLiveRatePer10g is number && data.goldLiveRatePer10g >= 0 && data.goldLiveRatePer10g <= 100000000 &&
+             data.silverLiveRatePer1kg is number && data.silverLiveRatePer1kg >= 0 && data.silverLiveRatePer1kg <= 100000000 &&
+             data.goldOpeningGrams is number && data.goldOpeningGrams >= 0 && data.goldOpeningGrams <= 100000000 &&
+             data.goldOpeningAvgPer10g is number && data.goldOpeningAvgPer10g >= 0 && data.goldOpeningAvgPer10g <= 100000000 &&
+             data.silverOpeningGrams is number && data.silverOpeningGrams >= 0 && data.silverOpeningGrams <= 100000000 &&
+             data.silverOpeningAvgPer1kg is number && data.silverOpeningAvgPer1kg >= 0 && data.silverOpeningAvgPer1kg <= 100000000 &&
+             data.goldLowStockGrams is number && data.goldLowStockGrams >= 0 && data.goldLowStockGrams <= 100000000 &&
+             data.silverLowStockGrams is number && data.silverLowStockGrams >= 0 && data.silverLowStockGrams <= 100000000 &&
+             isValidUnit(data.goldUnit) &&
+             isValidUnit(data.silverUnit) &&
+             isValidLanguage(data.languageMode) &&
+             isValidOptionalString(data, 'moneycontrolGoldUrl', 300) &&
+             isValidOptionalString(data, 'moneycontrolSilverUrl', 300) &&
+             (!('rateUpdatedAt' in data) || isValidTimestamp(data.rateUpdatedAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBullionTrade(data) {
+      return isValidMetal(data.metal) &&
+             data.side is string && data.side in ['BUY', 'SELL'] &&
+             data.quantityGrams is number && data.quantityGrams > 0 && data.quantityGrams <= 100000000 &&
+             data.ratePerUnit is number && data.ratePerUnit > 0 && data.ratePerUnit <= 100000000 &&
+             data.totalAmountInr is number && data.totalAmountInr >= 0 && data.totalAmountInr <= 1000000000000 &&
+             data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 80 &&
+             data.settlementStatus is string && data.settlementStatus in ['SETTLED', 'PENDING'] &&
+             (!('tradeDateMillis' in data) || (data.tradeDateMillis is number && data.tradeDateMillis >= 0 && data.tradeDateMillis <= 4102444800000)) &&
+             (!('paymentStatus' in data) || (data.paymentStatus is string && data.paymentStatus in ['PAID', 'PENDING'])) &&
+             (!('paymentDueMillis' in data) || (data.paymentDueMillis is number && data.paymentDueMillis >= 0 && data.paymentDueMillis <= 4102444800000)) &&
+             (!('purityPct' in data) || (data.purityPct is number && data.purityPct > 0 && data.purityPct <= 100)) &&
+             isValidOptionalString(data, 'invoiceNo', 40) &&
+             isValidOptionalString(data, 'note', 240) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPartyAccount(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.partyType is string && data.partyType in ['WHOLESALER', 'RETAILER', 'JEWELER'] &&
+             isValidOptionalString(data, 'phone', 20) &&
+             isValidOptionalString(data, 'address', 160) &&
+             isValidOptionalString(data, 'note', 200) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStockAdjustment(data) {
+      return isValidMetal(data.metal) &&
+             data.adjustmentType is string && data.adjustmentType in ['RECONCILIATION', 'WASTAGE', 'OPENING_UPDATE'] &&
+             data.deltaGrams is number && data.deltaGrams != 0 && data.deltaGrams >= -100000000 && data.deltaGrams <= 100000000 &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPartyObligation(data) {
+      return data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 80 &&
+             isValidMetal(data.metal) &&
+             data.direction is string && data.direction in ['RECEIVABLE', 'PAYABLE'] &&
+             data.quantityGrams is number && data.quantityGrams > 0 && data.quantityGrams <= 100000000 &&
+             (!('ratePerUnit' in data) || (data.ratePerUnit is number && data.ratePerUnit >= 0 && data.ratePerUnit <= 100000000)) &&
+             data.status is string && data.status in ['OPEN', 'SETTLED'] &&
+             isValidOptionalString(data, 'note', 240) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRateHistoryEntry(data) {
+      return data.goldRatePer10g is number && data.goldRatePer10g > 0 && data.goldRatePer10g <= 100000000 &&
+             data.silverRatePer1kg is number && data.silverRatePer1kg > 0 && data.silverRatePer1kg <= 100000000 &&
+             isValidOptionalString(data, 'note', 120) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- User-Scoped Collections ---
+    match /users/{userId} {
+      allow read, write: if false;
+
+      // 1. Vault settings singleton (docId == 'settings')
+      match /profile/{docId} {
+        allow get: if isOwner(userId) && docId == 'settings';
+        allow list: if false;
+
+        allow create: if isOwner(userId) &&
+                         docId == 'settings' &&
+                         incoming().keys().hasAll([
+                           'goldLiveRatePer10g', 'silverLiveRatePer1kg',
+                           'goldOpeningGrams', 'goldOpeningAvgPer10g',
+                           'silverOpeningGrams', 'silverOpeningAvgPer1kg',
+                           'goldLowStockGrams', 'silverLowStockGrams',
+                           'goldUnit', 'silverUnit', 'languageMode',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'goldLiveRatePer10g', 'silverLiveRatePer1kg',
+                           'goldOpeningGrams', 'goldOpeningAvgPer10g',
+                           'silverOpeningGrams', 'silverOpeningAvgPer1kg',
+                           'goldLowStockGrams', 'silverLowStockGrams',
+                           'goldUnit', 'silverUnit', 'languageMode',
+                           'moneycontrolGoldUrl', 'moneycontrolSilverUrl',
+                           'rateUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidVaultSettings(incoming());
+
+        allow update: if isOwner(userId) &&
+                         docId == 'settings' &&
+                         isValidVaultSettings(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'goldLiveRatePer10g', 'silverLiveRatePer1kg', 'rateUpdatedAt', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'goldOpeningGrams', 'goldOpeningAvgPer10g',
+                             'silverOpeningGrams', 'silverOpeningAvgPer1kg',
+                             'goldLowStockGrams', 'silverLowStockGrams', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'goldUnit', 'silverUnit', 'languageMode',
+                             'moneycontrolGoldUrl', 'moneycontrolSilverUrl', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'goldLiveRatePer10g', 'silverLiveRatePer1kg',
+                             'goldOpeningGrams', 'goldOpeningAvgPer10g',
+                             'silverOpeningGrams', 'silverOpeningAvgPer1kg',
+                             'goldLowStockGrams', 'silverLowStockGrams',
+                             'goldUnit', 'silverUnit', 'languageMode',
+                             'moneycontrolGoldUrl', 'moneycontrolSilverUrl',
+                             'rateUpdatedAt', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && docId == 'settings';
+      }
+
+      // 2. Bullion Trades
+      match /trades/{tradeId} {
+        allow get: if isOwner(userId) && isValidId(tradeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(tradeId) &&
+                         incoming().keys().hasAll([
+                           'metal', 'side', 'quantityGrams', 'ratePerUnit',
+                           'totalAmountInr', 'partyName', 'settlementStatus',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'metal', 'side', 'quantityGrams', 'ratePerUnit',
+                           'totalAmountInr', 'partyName', 'settlementStatus',
+                           'tradeDateMillis', 'paymentStatus', 'paymentDueMillis',
+                           'purityPct', 'invoiceNo', 'note', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidBullionTrade(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(tradeId) &&
+                         isValidBullionTrade(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'settlementStatus', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'paymentStatus', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'paymentStatus', 'paymentDueMillis', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'quantityGrams', 'ratePerUnit', 'totalAmountInr',
+                             'partyName', 'settlementStatus', 'tradeDateMillis',
+                             'paymentStatus', 'paymentDueMillis', 'purityPct',
+                             'invoiceNo', 'note', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(tradeId);
+      }
+
+      // 2b. Party Directory (Wholesalers, Retailers, Jewelers)
+      match /parties/{partyId} {
+        allow get: if isOwner(userId) && isValidId(partyId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(partyId) &&
+                         incoming().keys().hasAll([
+                           'name', 'partyType', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'name', 'partyType', 'phone', 'address', 'note',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPartyAccount(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(partyId) &&
+                         isValidPartyAccount(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'partyType', 'phone', 'address', 'note', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(partyId);
+      }
+
+      // 3. Stock Adjustments (append-only audit log; delete allowed for owner cleanup)
+      match /adjustments/{adjustmentId} {
+        allow get: if isOwner(userId) && isValidId(adjustmentId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(adjustmentId) &&
+                         incoming().keys().hasAll([
+                           'metal', 'adjustmentType', 'deltaGrams', 'reason', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'metal', 'adjustmentType', 'deltaGrams', 'reason', 'createdAt'
+                         ]) &&
+                         isValidStockAdjustment(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(adjustmentId);
+      }
+
+      // 4. Party-wise Obligations (OPEN -> SETTLED terminal lock on update)
+      match /obligations/{obligationId} {
+        allow get: if isOwner(userId) && isValidId(obligationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(obligationId) &&
+                         incoming().keys().hasAll([
+                           'partyName', 'metal', 'direction', 'quantityGrams',
+                           'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'partyName', 'metal', 'direction', 'quantityGrams',
+                           'ratePerUnit', 'status', 'note', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPartyObligation(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(obligationId) &&
+                         isValidPartyObligation(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status == 'OPEN' &&
+                         (
+                           (incoming().status == 'SETTLED' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'partyName', 'quantityGrams', 'ratePerUnit', 'note', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(obligationId);
+      }
+
+      // 5. Rate History (append-only trend entries)
+      match /rate_history/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll([
+                           'goldRatePer10g', 'silverRatePer1kg', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'goldRatePer10g', 'silverRatePer1kg', 'note', 'createdAt'
+                         ]) &&
+                         isValidRateHistoryEntry(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+    }
+  }
+}

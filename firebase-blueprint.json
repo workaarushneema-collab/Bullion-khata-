@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "VaultSettings": {
+      "title": "VaultSettings",
+      "description": "User bullion trading configuration including live rates, opening vault balances, thresholds, unit preferences, language mode, and Moneycontrol reference links.",
+      "type": "object",
+      "properties": {
+        "goldLiveRatePer10g": { "type": "number", "description": "Live gold rate in INR per 10 grams." },
+        "silverLiveRatePer1kg": { "type": "number", "description": "Live silver rate in INR per 1 kilogram." },
+        "goldOpeningGrams": { "type": "number", "description": "Opening baseline gold stock in grams." },
+        "goldOpeningAvgPer10g": { "type": "number", "description": "Average cost per 10g for opening gold stock." },
+        "silverOpeningGrams": { "type": "number", "description": "Opening baseline silver stock in grams." },
+        "silverOpeningAvgPer1kg": { "type": "number", "description": "Average cost per 1kg for opening silver stock." },
+        "goldLowStockGrams": { "type": "number", "description": "Optional low-stock warning threshold for gold in grams (0 disables)." },
+        "silverLowStockGrams": { "type": "number", "description": "Optional low-stock warning threshold for silver in grams (0 disables)." },
+        "goldUnit": { "type": "string", "enum": ["GRAMS", "KG", "LOT"] },
+        "silverUnit": { "type": "string", "enum": ["GRAMS", "KG", "LOT"] },
+        "moneycontrolGoldUrl": { "type": "string", "description": "Optional Moneycontrol MCX gold reference URL." },
+        "moneycontrolSilverUrl": { "type": "string", "description": "Optional Moneycontrol MCX silver reference URL." },
+        "languageMode": { "type": "string", "enum": ["BILINGUAL", "ENGLISH", "HINDI"] },
+        "rateUpdatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of the last live rate update (FieldValue.serverTimestamp())." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "goldLiveRatePer10g",
+        "silverLiveRatePer1kg",
+        "goldOpeningGrams",
+        "goldOpeningAvgPer10g",
+        "silverOpeningGrams",
+        "silverOpeningAvgPer1kg",
+        "goldLowStockGrams",
+        "silverLowStockGrams",
+        "goldUnit",
+        "silverUnit",
+        "languageMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BullionTrade": {
+      "title": "BullionTrade",
+      "description": "Individual Gold or Silver buy/sell trade entry recorded by the trader.",
+      "type": "object",
+      "properties": {
+        "metal": { "type": "string", "enum": ["GOLD", "SILVER"] },
+        "side": { "type": "string", "enum": ["BUY", "SELL"] },
+        "quantityGrams": { "type": "number", "description": "Trade weight stored strictly in grams." },
+        "ratePerUnit": { "type": "number", "description": "INR per 10g for GOLD or per 1kg for SILVER." },
+        "totalAmountInr": { "type": "number", "description": "Calculated trade value in INR." },
+        "partyName": { "type": "string", "description": "Counterparty or bullion dealer name." },
+        "settlementStatus": { "type": "string", "enum": ["SETTLED", "PENDING"] },
+        "tradeDateMillis": { "type": "number", "description": "User-selected date and time of the trade in epoch milliseconds." },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PENDING"], "description": "Whether payment for the trade has been settled." },
+        "paymentDueMillis": { "type": "number", "description": "Optional payment due date/time in epoch milliseconds when paymentStatus is PENDING." },
+        "purityPct": { "type": "number", "description": "Purity percentage (e.g., 99.9, 99.5, 91.6, 92.5)." },
+        "invoiceNo": { "type": "string", "description": "Formatted invoice number for PDF and WhatsApp billing." },
+        "note": { "type": "string", "description": "Optional trade memo." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "metal",
+        "side",
+        "quantityGrams",
+        "ratePerUnit",
+        "totalAmountInr",
+        "partyName",
+        "settlementStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockAdjustment": {
+      "title": "StockAdjustment",
+      "description": "Audit log entry for manual vault stock reconciliation, wastage/melting, or opening balance changes.",
+      "type": "object",
+      "properties": {
+        "metal": { "type": "string", "enum": ["GOLD", "SILVER"] },
+        "adjustmentType": { "type": "string", "enum": ["RECONCILIATION", "WASTAGE", "OPENING_UPDATE"] },
+        "deltaGrams": { "type": "number", "description": "Signed adjustment amount in grams." },
+        "reason": { "type": "string", "description": "Reason for the stock adjustment." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["metal", "adjustmentType", "deltaGrams", "reason", "createdAt"]
+    },
+    "PartyObligation": {
+      "title": "PartyObligation",
+      "description": "Party-wise Gold or Silver payable or receivable obligation tracked outside or alongside trades.",
+      "type": "object",
+      "properties": {
+        "partyName": { "type": "string" },
+        "metal": { "type": "string", "enum": ["GOLD", "SILVER"] },
+        "direction": { "type": "string", "enum": ["RECEIVABLE", "PAYABLE"] },
+        "quantityGrams": { "type": "number" },
+        "ratePerUnit": { "type": "number", "description": "Optional reference rate per 10g gold or 1kg silver." },
+        "status": { "type": "string", "enum": ["OPEN", "SETTLED"] },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partyName", "metal", "direction", "quantityGrams", "status", "createdAt", "updatedAt"]
+    },
+    "PartyAccount": {
+      "title": "PartyAccount",
+      "description": "Registered counterparty (Wholesaler, Retailer, or Jeweler) with optional WhatsApp phone and billing address.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "partyType": { "type": "string", "enum": ["WHOLESALER", "RETAILER", "JEWELER"] },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "partyType", "createdAt", "updatedAt"]
+    },
+    "RateHistoryEntry": {
+      "title": "RateHistoryEntry",
+      "description": "Historical snapshot of manually updated Gold and Silver rates for trend sparklines.",
+      "type": "object",
+      "properties": {
+        "goldRatePer10g": { "type": "number" },
+        "silverRatePer1kg": { "type": "number" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["goldRatePer10g", "silverRatePer1kg", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/VaultSettings" },
+      "description": "Per-user vault settings singleton stored at docId 'settings'."
+    },
+    "/users/{userId}/trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/BullionTrade" },
+      "description": "Per-user gold and silver trade records."
+    },
+    "/users/{userId}/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/PartyAccount" },
+      "description": "Per-user directory of wholesalers, retailers, and jewelers."
+    },
+    "/users/{userId}/adjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/StockAdjustment" },
+      "description": "Per-user stock adjustment and wastage audit log."
+    },
+    "/users/{userId}/obligations/{obligationId}": {
+      "schema": { "$ref": "#/entities/PartyObligation" },
+      "description": "Per-user party-wise metal payable and receivable obligations."
+    },
+    "/users/{userId}/rate_history/{entryId}": {
+      "schema": { "$ref": "#/entities/RateHistoryEntry" },
+      "description": "Per-user manual live rate update history."
+    }
+  }
+}

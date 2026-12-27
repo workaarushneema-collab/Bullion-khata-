@@ -1,0 +1,6 @@
+{
+  "name": "BullionKhata",
+  "description": "Indian Bullion & MCX trading tracker for Gold and Silver inventory, party-wise obligations, live rates, and P&L.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
